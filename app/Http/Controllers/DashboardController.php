@@ -24,9 +24,6 @@ class DashboardController extends Controller
         return view('dashboard.index', compact('data', 'totals', 'summary', 'bangsals', 'search', 'bangsal', 'status'));
     }
 
-    /**
-     * Endpoint JSON untuk auto-refresh AJAX.
-     */
     public function jsonData(Request $request)
     {
         $search  = (string) $request->get('search', '');

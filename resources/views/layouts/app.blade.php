@@ -53,7 +53,7 @@
                 Dashboard
             </a>
 
-            <div class="sidebar-section-label" style="margin-top: 0.75rem;">Manajemen</div>
+            <div class="sidebar-section-label mt-3">Manajemen</div>
 
             <a href="{{ route('inacbg.index') }}" class="nav-link {{ request()->routeIs('inacbg.*') ? 'active' : '' }}"
                 id="nav-inacbg">
@@ -67,42 +67,37 @@
                 </svg>
                 Tarif INA-CBG
             </a>
+
         </nav>
 
         <div class="sidebar-footer">
             <div class="sidebar-footer-user">
                 <div class="sidebar-avatar">RS</div>
                 <div>
-                    <div style="font-size: 0.8125rem; font-weight: 600; color: rgba(255,255,255,0.9);">
-                        Admin
-                    </div>
-                    <div style="font-size: 0.6875rem; color: rgba(255,255,255,0.5);">
-                        {{ now()->format('d M Y') }}
-                    </div>
+                    <div class="sidebar-user-name">Admin</div>
+                    <div class="sidebar-user-date">{{ now()->format('d M Y') }}</div>
                 </div>
             </div>
         </div>
+
     </aside>
 
     <div class="main-wrapper">
-
         <header class="topbar">
             <div>
                 <div class="topbar-title">@yield('page-title', 'Dashboard')</div>
                 <div class="topbar-breadcrumb">
                     Rawat Inap
                     @hasSection('page-breadcrumb')
-                        <span style="margin: 0 4px; color: #cbd5e1;">›</span>
+                        <span class="topbar-breadcrumb-sep">›</span>
                         @yield('page-breadcrumb')
                     @endif
                 </div>
             </div>
 
-            <div style="display: flex; align-items: center; gap: 0.75rem;">
+            <div class="topbar-actions">
                 @yield('topbar-actions')
-
-                <div style="font-size: 0.8125rem; color: #64748b; font-variant-numeric: tabular-nums;"
-                    id="topbar-clock"></div>
+                <div class="topbar-clock" id="topbar-clock"></div>
             </div>
         </header>
 
@@ -110,28 +105,13 @@
             @yield('content')
         </main>
 
-        {{-- Footer --}}
-        <footer style="padding: 0.875rem 1.5rem; border-top: 1px solid #e2e8f0; background: #ffffff;">
-            <p style="font-size: 0.75rem; color: #94a3b8; text-align: center;">
+        <footer class="page-footer">
+            <p class="page-footer-text">
                 SIMRS Rawat Inap &copy; {{ date('Y') }} — Sistem Informasi Manajemen Rumah Sakit
             </p>
         </footer>
-    </div>
 
-    <script>
-        function updateClock() {
-            const el = document.getElementById('topbar-clock');
-            if (!el) return;
-            const now = new Date();
-            el.textContent = now.toLocaleTimeString('id-ID', {
-                hour: '2-digit',
-                minute: '2-digit',
-                second: '2-digit'
-            });
-        }
-        updateClock();
-        setInterval(updateClock, 1000);
-    </script>
+    </div>
 
     @stack('scripts')
 

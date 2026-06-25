@@ -6,10 +6,6 @@ use Illuminate\Support\Facades\DB;
 
 class PerkiraanBiayaService
 {
-    /**
-     * Ambil semua pasien rawat inap aktif beserta kalkulasi biaya.
-     * Mirror logika tampil() dari DlgPerkiraanBiayaRanap.java
-     */
     public function getPasienAktif(string $search = '', string $bangsal = '', string $statusFilter = ''): array
     {
         // Query utama — pasien yang belum pulang
@@ -83,61 +79,33 @@ class PerkiraanBiayaService
         return ['data' => $result, 'totals' => $totals];
     }
 
-    /**
-     * Hitung semua komponen biaya untuk 1 pasien + status limit.
-     */
     private function hitungBiayaPasien(string $noRawat, object $row): array
     {
-        // Registrasi
         $registrasi = (float) $row->biaya_reg;
-
-        // Laborat
         $laborat = $this->sum('select sum(periksa_lab.biaya) from periksa_lab where no_rawat = ?', $noRawat)
                  + $this->sum('select sum(detail_periksa_lab.biaya_item) from detail_periksa_lab where no_rawat = ?', $noRawat);
-
-        // Radiologi
         $radiologi = $this->sum('select sum(biaya) from periksa_radiologi where no_rawat = ?', $noRawat);
-
-        // Operasi (27 field)
         $operasi = $this->sum(
             'select sum(biayaoperator1+biayaoperator2+biayaoperator3+biayaasisten_operator1+biayaasisten_operator2+biayaasisten_operator3+biayainstrumen+biayadokter_anak+biayaperawaat_resusitas+biayadokter_anestesi+biayaasisten_anestesi+biayaasisten_anestesi2+biayabidan+biayabidan2+biayabidan3+biayaperawat_luar+biayaalat+biayasewaok+akomodasi+bagian_rs+biaya_omloop+biaya_omloop2+biaya_omloop3+biaya_omloop4+biaya_omloop5+biayasarpras+biaya_dokter_pjanak+biaya_dokter_umum) from operasi where no_rawat = ?',
             $noRawat
         );
-
-        // Obat
         $obat = $this->sum('select sum(total) from detail_pemberian_obat where no_rawat = ?', $noRawat)
               + $this->sum('select sum(besar_tagihan) from tagihan_obat_langsung where no_rawat = ?', $noRawat)
               + $this->sum('select sum(hargasatuan*jumlah) from beri_obat_operasi where no_rawat = ?', $noRawat);
-
-        // Tindakan dokter/paramedis (Ranap + Ralan)
         $tindakan = $this->sum('select sum(biaya_rawat) from rawat_inap_dr where no_rawat = ?', $noRawat)
                   + $this->sum('select sum(biaya_rawat) from rawat_inap_drpr where no_rawat = ?', $noRawat)
                   + $this->sum('select sum(biaya_rawat) from rawat_inap_pr where no_rawat = ?', $noRawat)
                   + $this->sum('select sum(biaya_rawat) from rawat_jl_dr where no_rawat = ?', $noRawat)
                   + $this->sum('select sum(biaya_rawat) from rawat_jl_drpr where no_rawat = ?', $noRawat)
                   + $this->sum('select sum(biaya_rawat) from rawat_jl_pr where no_rawat = ?', $noRawat);
-
-        // Tambahan & Potongan
         $tambahan = $this->sum('select sum(besar_biaya) from tambahan_biaya where no_rawat = ?', $noRawat);
         $potongan  = $this->sum('select sum(besar_pengurangan) from pengurangan_biaya where no_rawat = ?', $noRawat);
-
-        // Kamar
         $kamar = $this->sum('select sum(ttl_biaya) from kamar_inap where no_rawat = ?', $noRawat)
                + $this->sum('select sum(bs.besar_biaya) from biaya_sekali bs inner join kamar_inap ki on ki.kd_kamar=bs.kd_kamar where ki.no_rawat = ?', $noRawat);
-
-        // Biaya harian
         $harian = $this->sum('select sum(bh.jml*bh.besar_biaya*ki.lama) from kamar_inap ki inner join biaya_harian bh on ki.kd_kamar=bh.kd_kamar where ki.no_rawat = ?', $noRawat);
-
-        // Retur obat (negatif)
         $returObat = -1 * $this->sum('select sum(subtotal) from detreturjual where no_retur_jual like ?', "%{$noRawat}%");
-
-        // Resep pulang
         $resepPulang = $this->sum('select sum(total) from resep_pulang where no_rawat = ?', $noRawat);
-
-        // Deposit
         $deposit = $this->sum('select sum(besar_deposit) from deposit where no_rawat = ?', $noRawat);
-
-        // Cek ranap_gabung (pasien digabung)
         $gabung = DB::selectOne('select no_rawat2 from ranap_gabung where no_rawat = ?', [$noRawat]);
         if ($gabung) {
             $nr2 = $gabung->no_rawat2;
@@ -164,8 +132,6 @@ class PerkiraanBiayaService
         $jumlah = $laborat + $radiologi + $operasi + $obat + $tindakan
                 + $tambahan + $potongan + $kamar + $registrasi
                 + $harian + $returObat + $resepPulang;
-
-        // Perkiraan Tarif: dari inacbg_dummy (split ICD-10 koma)
         $perkiraanTarif = 0;
         $diagnosaAwal   = $row->diagnosa_awal ?? '';
 
@@ -179,30 +145,24 @@ class PerkiraanBiayaService
                 }
             }
         }
-
-        // Fallback ke manual
         if ($perkiraanTarif == 0) {
             $manual = DB::selectOne('select tarif from perkiraan_biaya_ranap where no_rawat = ?', [$noRawat]);
             if ($manual) {
                 $perkiraanTarif = (float) $manual->tarif;
             }
         }
-
-        // 3-level status: Aman / Mendekati Limit / Tidak Aman
-        // Threshold warning: sudah memakai >= 80% dari perkiraan tarif
         $THRESHOLD_WARNING = 0.80;
 
         if ($perkiraanTarif <= 0) {
-            $status = 'Aman'; // tidak ada perkiraan → tidak bisa dinilai
+            $status = 'Aman';
         } elseif ($jumlah >= $perkiraanTarif) {
-            $status = 'Tidak Aman';  // >= 100% → merah
+            $status = 'Tidak Aman';
         } elseif ($jumlah >= ($perkiraanTarif * $THRESHOLD_WARNING)) {
-            $status = 'Mendekati';   // 80–99% → kuning
+            $status = 'Mendekati';
         } else {
-            $status = 'Aman';        // < 80% → hijau
+            $status = 'Aman';
         }
 
-        // Perujuk
         $perujukRow = DB::selectOne('select perujuk from rujuk_masuk where no_rawat = ?', [$noRawat]);
         $perujuk = $perujukRow ? $perujukRow->perujuk : '-';
 
@@ -234,9 +194,6 @@ class PerkiraanBiayaService
         ];
     }
 
-    /**
-     * Ambil daftar bangsal aktif.
-     */
     public function getBangsalList(): array
     {
         return DB::table('bangsal')
@@ -246,9 +203,6 @@ class PerkiraanBiayaService
             ->toArray();
     }
 
-    /**
-     * Summary statistik untuk cards.
-     */
     public function getSummary(array $data): array
     {
         $totalPasien   = count($data);
@@ -266,9 +220,7 @@ class PerkiraanBiayaService
         ];
     }
 
-    /**
-     * Ambil semua data inacbg_dummy join penyakit.
-     */
+
     public function getInacbgDummy(string $search = ''): \Illuminate\Support\Collection
     {
         return DB::table('inacbg_dummy')
